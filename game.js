@@ -13,7 +13,8 @@
     cauleEscuro: "#3c7c46",
   };
 
-  const W = 960;
+  let W = 960;
+  let K = 1; // escala horizontal: telas estreitas usam um mundo menor e mais lento
   const GRAVIDADE = 2900;
   const GRAVIDADE_SEGURANDO = 1500;
   const PULO = 930;
@@ -22,7 +23,7 @@
   const ACELERACAO = 9;
   const VIDAS = 3;
   const RECUPERA_A_CADA = 12;
-  const PLAYER_X = 300;
+  let PLAYER_X = 300;
 
   const canvas = document.getElementById("jogo");
   const ctx = canvas.getContext("2d");
@@ -55,14 +56,22 @@
 
   function redimensionar() {
     const r = palco.getBoundingClientRect();
-    H = Math.round((W * r.height) / r.width) || 440;
+    if (!r.width || !r.height) return;
+    W = Math.round(Math.min(960, Math.max(520, r.width * 1.4)));
+    K = W / 960;
+    H = Math.round((W * r.height) / r.width);
     CHAO = H - 70;
+    PLAYER_X = Math.round(W * 0.31);
     dpr = Math.min(window.devicePixelRatio || 1, 2);
     const escala = (r.width / W) * dpr;
     canvas.width = Math.round(W * escala);
     canvas.height = Math.round(H * escala);
     ctx.setTransform(escala, 0, 0, escala, 0, 0);
-    if (jogador && jogador.noChao) jogador.y = CHAO;
+    if (jogador) {
+      jogador.x = PLAYER_X;
+      if (jogador.noChao) jogador.y = CHAO;
+      rickAlvoX = posRick(vidas);
+    }
   }
 
   // ---------- som ----------
@@ -138,7 +147,7 @@
   }
 
   function tamRick() {
-    const h = Math.min(H * 0.62, 280);
+    const h = Math.min(H * 0.62, 280, W * 0.3);
     return { h, w: h * (rickImg.naturalWidth / rickImg.naturalHeight || 1.21) };
   }
 
@@ -192,6 +201,7 @@
 
   function spawnar() {
     const lv = nivel();
+    const v = vel * K;
     const x = W + 60;
     const padroes = [{ p: "baixo", peso: 4 }, { p: "alto", peso: 2 + lv * 0.4 }];
     if (lv >= 1) padroes.push({ p: "duplo", peso: 1.5 + lv * 0.4 });
@@ -238,8 +248,8 @@
         break;
       case "combo":
         obstaculos.push(espinho(x, false));
-        obstaculos.push(presente(x + 140 + vel * 0.78, 92));
-        largura = 190 + vel * 0.78;
+        obstaculos.push(presente(x + 140 + v * 0.78, 92));
+        largura = 190 + v * 0.78;
         break;
     }
 
@@ -249,8 +259,8 @@
 
     const aperto = Math.min(0.35, lv * 0.045);
     const tempoAr = (2 * PULO) / GRAVIDADE;
-    const minimo = vel * tempoAr * 1.05 + largura;
-    proximoSpawn = minimo + vel * rand(0.25, 1.2) * (1 - aperto) + rand(40, 160) * (1 - aperto);
+    const minimo = v * tempoAr * 1.05 + largura;
+    proximoSpawn = minimo + v * rand(0.25, 1.2) * (1 - aperto) + rand(40, 160) * (1 - aperto) * K;
   }
 
   // ---------- input ----------
@@ -369,10 +379,10 @@
   }
 
   function atualizar(dt) {
-    bgOffset += vel * dt;
+    bgOffset += vel * K * dt;
 
     for (const p of petalasFundo) {
-      p.x -= (p.v + vel * 0.15) * dt;
+      p.x -= (p.v + vel * K * 0.15) * dt;
       p.y += p.v * 0.4 * dt;
       p.giro += dt * 2;
       if (p.x < -20) { p.x = W + 20; p.y = Math.random() * H * 0.6; }
@@ -432,14 +442,15 @@
     } else if (j.noChao) {
       j.noChao = false;
     }
-    j.passo += dt * (vel / 38);
+    const v = vel * K;
+    j.passo += dt * (v / 38);
     j.esmagar += (0 - j.esmagar) * Math.min(1, dt * 12);
 
     // spawn
-    proximoSpawn -= vel * dt;
+    proximoSpawn -= v * dt;
     if (proximoSpawn <= 0) spawnar();
 
-    const dx = vel * dt;
+    const dx = v * dt;
     for (const o of obstaculos) { o.x -= dx; if (o.fase !== undefined) o.fase += dt * 3; }
     for (const r of rosas) { r.x -= dx; r.fase += dt * 4; }
     obstaculos = obstaculos.filter((o) => o.x + o.w > -60);
@@ -861,8 +872,10 @@
     const y = r.y + Math.sin(r.fase) * 3;
     ctx.save();
     ctx.translate(r.x, y);
-    ctx.shadowColor = "rgba(255,90,138,0.8)";
-    ctx.shadowBlur = 14;
+    ctx.fillStyle = "rgba(255,90,138,0.22)";
+    ctx.beginPath();
+    ctx.arc(0, 0, r.r * 1.6, 0, Math.PI * 2);
+    ctx.fill();
     const g = ctx.createRadialGradient(-w * 0.3, -r.r * 0.3, 1, 0, 0, r.r);
     g.addColorStop(0, "#ffe0e7");
     g.addColorStop(0.45, COR.petala);
@@ -871,7 +884,6 @@
     ctx.beginPath();
     ctx.ellipse(0, 0, w, r.r, 0, 0, Math.PI * 2);
     ctx.fill();
-    ctx.shadowBlur = 0;
     ctx.strokeStyle = "#ff5a8a";
     ctx.lineWidth = 2.5;
     ctx.stroke();
@@ -945,9 +957,20 @@
   }
 
   window.addEventListener("resize", redimensionar);
-  resetar();
+  new ResizeObserver(redimensionar).observe(palco);
   redimensionar();
+  resetar();
+  rickX = rickAlvoX;
   vel = VEL_INICIAL * 0.6;
+
+  if (window.matchMedia("(pointer: coarse)").matches) {
+    document.querySelector("#telaInicio .dica").textContent = "Toca na tela pra pular · segura pra pular mais alto";
+    document.querySelector("#telaFim .dica").textContent = "Toca na tela pra jogar de novo";
+  }
+  ui.fim.addEventListener("pointerdown", (e) => {
+    if (e.target.closest("button")) return;
+    if (tempoFim > 0.6) iniciar();
+  });
   atualizarBotaoSom();
   ui.recordeInicio.textContent = recorde;
   requestAnimationFrame(loop);
