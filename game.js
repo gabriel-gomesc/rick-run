@@ -17,6 +17,7 @@
   let K = 1; // escala horizontal: telas estreitas usam um mundo menor e mais lento
   const GRAVIDADE = 2900;
   const GRAVIDADE_SEGURANDO = 1500;
+  const TEMPO_SEGURAR = 0.15;
   const PULO = 930;
   const VEL_INICIAL = 380;
   const VEL_MAX = 980;
@@ -124,7 +125,7 @@
   }));
 
   function resetar() {
-    jogador = { x: PLAYER_X, y: CHAO, vy: 0, noChao: true, passo: 0, coyote: 0, buffer: 0, esmagar: 0 };
+    jogador = { x: PLAYER_X, y: CHAO, vy: 0, noChao: true, passo: 0, coyote: 0, buffer: 0, segurar: 0, esmagar: 0 };
     obstaculos = [];
     rosas = [];
     particulas = [];
@@ -269,7 +270,11 @@
     jogador.buffer = 0.12;
   }
 
+  let ultimoAperto = 0;
   function apertar() {
+    const agora = performance.now();
+    if (agora - ultimoAperto < 120) return;
+    ultimoAperto = agora;
     segurando = true;
     if (estado === "inicio") return iniciar();
     if (estado === "fim") {
@@ -297,6 +302,7 @@
   });
 
   canvas.addEventListener("pointerdown", (e) => { e.preventDefault(); apertar(); });
+  canvas.addEventListener("contextmenu", (e) => e.preventDefault());
   window.addEventListener("pointerup", soltar);
   window.addEventListener("pointercancel", soltar);
 
@@ -426,11 +432,14 @@
       j.noChao = false;
       j.coyote = 0;
       j.buffer = 0;
+      j.segurar = TEMPO_SEGURAR;
       j.esmagar = -0.2;
       som.pulo();
       explodir(j.x, CHAO, COR.petala, 5, 90);
     }
-    const g = segurando && j.vy < 0 ? GRAVIDADE_SEGURANDO : GRAVIDADE;
+    if (!segurando) j.segurar = 0;
+    const g = j.segurar > 0 && j.vy < 0 ? GRAVIDADE_SEGURANDO : GRAVIDADE;
+    j.segurar -= dt;
     j.vy += g * dt;
     j.y += j.vy * dt;
     if (j.y >= CHAO) {
