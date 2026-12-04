@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>Rick Run | Corre do Rick e junta rosa</title>
+  <meta name="theme-color" content="#1d0509" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Big+Shoulders+Display:wght@700;900&family=Onest:wght@400;600;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="style.css?v=2" />
+</head>
+<body>
+  <header class="topo">
+    <div class="marca">
+      <span class="marca-rosa">🌹</span>
+      <div>
+        <strong>Rick Run</strong>
+        <small>@rk.07salles</small>
+      </div>
+    </div>
+    <div class="topo-acoes">
+      <button id="btnSom" class="chip" type="button" aria-label="Ligar ou desligar som">🔊 Som</button>
+      <a class="chip chip-rosa" href="https://rick-rosas.vercel.app/" target="_blank" rel="noopener">Live às 21h</a>
+    </div>
+  </header>
+
+  <main>
+    <div class="palco" id="palco">
+      <canvas id="jogo" aria-label="Jogo Rick Run"></canvas>
+
+      <div class="hud" id="hud" hidden>
+        <div class="hud-item"><span class="hud-rosa"></span><b id="hudRosas">0</b></div>
+        <div class="hud-item"><b id="hudMetros">0</b><small>m</small></div>
+        <div class="hud-item hud-vidas" id="hudVidas"></div>
+        <button class="hud-pausa" id="btnPausa" type="button" aria-label="Pausar">II</button>
+      </div>
+
+      <section class="tela" id="telaInicio">
+        <img src="assets/rick.png" alt="" class="tela-rick" />
+        <p class="tag">Treino de fuga</p>
+        <h1>Corre do Rick,<br /><em>junta rosa.</em></h1>
+        <p class="tela-texto">O Rick tá vindo pedir a rosa. Pula os espinhos, desvia dos presentes e pega todas as rosas. Quanto mais longe, mais rápido fica.</p>
+        <button class="btn" id="btnJogar" type="button">Bora correr</button>
+        <p class="dica">Espaço / ↑ / toque pra pular · segura pra pular mais alto</p>
+        <p class="recorde">Recorde: <b id="recordeInicio">0</b></p>
+      </section>
+
+      <section class="tela" id="telaFim" hidden>
+        <p class="tag">Pegou!</p>
+        <h1 id="fimTitulo">Uma rosa, tropa?</h1>
+        <div class="placar">
+          <div><b id="fimRosas">0</b><small>rosas</small></div>
+          <div><b id="fimMetros">0</b><small>metros</small></div>
+          <div><b id="fimPontos">0</b><small>pontos</small></div>
+        </div>
+        <p class="recorde" id="fimRecorde">Recorde: 0</p>
+        <button class="btn" id="btnDeNovo" type="button">Correr de novo</button>
+        <p class="dica">Espaço ou toque pra jogar de novo</p>
+      </section>
+
+      <section class="tela tela-pausa" id="telaPausa" hidden>
+        <h1>Pausado</h1>
+        <button class="btn" id="btnVoltar" type="button">Voltar</button>
+      </section>
+    </div>
+  </main>
+
+  <div class="faixa" aria-hidden="true">
+    <div class="faixa-trilho">
+      <span>Uma rosa, tropa?</span><span>Uma rosa, tropa?</span><span>Uma rosa, tropa?</span><span>Uma rosa, tropa?</span><span>Uma rosa, tropa?</span><span>Uma rosa, tropa?</span>
+      <span>Uma rosa, tropa?</span><span>Uma rosa, tropa?</span><span>Uma rosa, tropa?</span><span>Uma rosa, tropa?</span><span>Uma rosa, tropa?</span><span>Uma rosa, tropa?</span>
+    </div>
+  </div>
+
+  <footer class="rodape">
+    Jogo feito pela tropa pra bagunçar. Não é oficial do TikTok.
+  </footer>
+
+  <script src="game.js?v=3"></script>
+</body>
+</html>
