@@ -50,6 +50,13 @@
 
   const rickImg = new Image();
   rickImg.src = "assets/rick.png";
+  const maoImg = new Image();
+  maoImg.src = "assets/mao.png";
+
+  const AVISO_CUTUCADA = 1.35;
+  const VEL_MAO = 1100;
+  const JANELA_PULO = 0.35; // o "PULA!" aparece nesse finalzinho do aviso, que é quando o pulo dá certo
+  const MAO_ALT = 76;
 
   let H = 440;
   let CHAO = H - 70;
@@ -104,6 +111,9 @@
     bate: () => bip(180, 0.3, "sawtooth", 0.08, -120),
     fim: () => { bip(300, 0.2, "sawtooth", 0.07, -100); setTimeout(() => bip(200, 0.4, "sawtooth", 0.07, -120), 180); },
     vida: () => { bip(660, 0.1, "triangle", 0.06); setTimeout(() => bip(990, 0.15, "triangle", 0.06), 90); },
+    alerta: () => { for (let i = 0; i < 3; i++) setTimeout(() => bip(i % 2 ? 620 : 880, 0.12, "square", 0.05), i * 200); },
+    cutucada: () => bip(160, 0.28, "sawtooth", 0.06, 700),
+    desviou: () => { bip(990, 0.08, "triangle", 0.07); setTimeout(() => bip(1320, 0.08, "triangle", 0.07), 70); setTimeout(() => bip(1760, 0.12, "triangle", 0.06), 140); },
   };
 
   // ---------- estado ----------
@@ -111,6 +121,7 @@
   let jogador, obstaculos, rosas, particulas, falas;
   let vel, distancia, tempo, rosasPegas, vidas, invencivel, semBater;
   let proximoSpawn, rickX, rickAlvoX, rickPegou, tremor, tempoFim;
+  let cutucada, proximaCutucada, popups;
   let recorde = Number(localStorage.getItem("rickrun-recorde") || 0);
   let segurando = false;
   let bgOffset = 0;
@@ -144,6 +155,9 @@
     rickAlvoX = posRick(vidas);
     rickX = rickAlvoX - 200;
     falaTimer = 2.5;
+    cutucada = null;
+    proximaCutucada = 15;
+    popups = [];
     renderVidas();
   }
 
@@ -344,6 +358,7 @@
   function terminar() {
     estado = "fim";
     rickPegou = true;
+    cutucada = null;
     tempoFim = 0;
     som.fim();
     const p = pontos();
@@ -406,6 +421,9 @@
     for (const f of falas) f.vida -= dt;
     falas = falas.filter((f) => f.vida > 0);
 
+    for (const p of popups) { p.vida -= dt; p.y -= 40 * dt; }
+    popups = popups.filter((p) => p.vida > 0);
+
     if (tremor > 0) tremor = Math.max(0, tremor - dt * 30);
 
     if (estado === "fim") {
@@ -456,8 +474,10 @@
     j.esmagar += (0 - j.esmagar) * Math.min(1, dt * 12);
 
     // spawn
-    proximoSpawn -= v * dt;
-    if (proximoSpawn <= 0) spawnar();
+    if (!cutucada) {
+      proximoSpawn -= v * dt;
+      if (proximoSpawn <= 0) spawnar();
+    }
 
     const dx = v * dt;
     for (const o of obstaculos) { o.x -= dx; if (o.fase !== undefined) o.fase += dt * 3; }
@@ -495,6 +515,9 @@
       }
     }
 
+    atualizarCutucada(dt, cj);
+    if (estado !== "jogando") return;
+
     // Rick
     semBater += dt;
     if (semBater > RECUPERA_A_CADA && vidas < VIDAS) {
@@ -515,6 +538,90 @@
 
     ui.rosas.textContent = rosasPegas;
     ui.metros.textContent = Math.floor(distancia / 10);
+  }
+
+  // ---------- cutucada do Rick ----------
+  function caixaMao(c) {
+    const topo = c.baixa ? CHAO - 70 : CHAO - 160;
+    const largura = MAO_ALT * (maoImg.naturalWidth / maoImg.naturalHeight || 1.46);
+    return {
+      desenho: { x: c.x, y: topo, w: largura, h: MAO_ALT },
+      hit: c.baixa
+        ? { x: c.x + 10, y: CHAO - 58, w: largura - 16, h: 50 }
+        : { x: c.x + 10, y: CHAO - 150, w: largura - 16, h: 56 },
+    };
+  }
+
+  function comecarCutucada() {
+    const lv = nivel();
+    const baixa = Math.random() < 0.5;
+    const fila = lv >= 4 && Math.random() < 0.5 ? [!baixa] : [];
+    cutucada = { fase: "aviso", t: AVISO_CUTUCADA, baixa, fila, x: 0, desviou: false, acertou: false };
+
+    // o Rick abre caminho: some com os obstáculos que chegariam junto com a mão
+    obstaculos = obstaculos.filter((o) => {
+      if (o.x > jogador.x + 40) {
+        explodir(o.x + o.w / 2, o.y + o.h / 2, COR.caule, 6, 140);
+        return false;
+      }
+      return true;
+    });
+    som.alerta();
+    falar(escolher(["Vem cá, tropa!", "Deixa eu te cutucar!", "Cadê minha rosa?"]));
+  }
+
+  function atualizarCutucada(dt, cj) {
+    if (!cutucada) {
+      if (tempo > 8) proximaCutucada -= dt;
+      if (proximaCutucada <= 0) comecarCutucada();
+      return;
+    }
+    const c = cutucada;
+    const { w: rw } = tamRick();
+
+    if (c.fase === "aviso") {
+      const antes = c.t;
+      c.t -= dt;
+      if (c.baixa && antes > JANELA_PULO && c.t <= JANELA_PULO) bip(1200, 0.15, "square", 0.06);
+      c.x = rickX + rw * 0.55;
+      if (c.t <= 0) {
+        c.fase = "voando";
+        som.cutucada();
+        tremor = Math.max(tremor, 4);
+      }
+      return;
+    }
+
+    c.x += VEL_MAO * K * dt;
+    const { hit } = caixaMao(c);
+
+    if (!c.acertou && !c.desviou) {
+      if (invencivel <= 0 && colide(cj, hit)) {
+        c.acertou = true;
+        explodir(jogador.x, jogador.y - 40, COR.petala, 10, 220);
+        bater();
+        if (estado !== "jogando") return;
+        falar(escolher(["Cutuquei!", "Peguei, hein!", "Agora manda a rosa!"]));
+      } else if (hit.x > cj.x + cj.w) {
+        c.desviou = true;
+        if (invencivel <= 0) {
+          rosasPegas += 3;
+          som.desviou();
+          popups.push({ texto: "Desviou! +3 🌹", x: jogador.x, y: jogador.y - 90, vida: 1.2 });
+        }
+      }
+    }
+
+    if (c.x > W + 40) {
+      if (c.fila.length) {
+        cutucada = { fase: "aviso", t: AVISO_CUTUCADA * 0.7, baixa: c.fila.shift(), fila: c.fila, x: 0, desviou: false, acertou: false };
+        som.alerta();
+      } else {
+        cutucada = null;
+        proximaCutucada = rand(14, 22) * (1 - Math.min(0.3, nivel() * 0.04));
+        proximoSpawn = Math.max(proximoSpawn, vel * K * 0.6);
+      }
+    }
   }
 
   function bater() {
@@ -633,7 +740,8 @@
     const incl = Math.sin(performance.now() / 260) * 0.04;
     const y = CHAO - h + 18 + bob;
     ctx.save();
-    ctx.translate(rickX + w / 2, y + h / 2);
+    const chacoalho = cutucada && cutucada.fase === "aviso" ? 5 : 0;
+    ctx.translate(rickX + w / 2 + (Math.random() - 0.5) * chacoalho, y + h / 2 + (Math.random() - 0.5) * chacoalho);
     ctx.rotate(incl + (rickPegou ? 0.1 : 0));
     const sombra = ctx.createRadialGradient(0, h / 2 - 10, 10, 0, h / 2 - 10, w * 0.6);
     sombra.addColorStop(0, "rgba(0,0,0,0.45)");
@@ -932,6 +1040,110 @@
     ctx.restore();
   }
 
+  function desenharCutucada() {
+    const c = cutucada;
+    if (!c || !maoImg.complete || !maoImg.naturalWidth) return;
+    const { desenho: d, hit } = caixaMao(c);
+    const piscar = Math.floor(performance.now() / 120) % 2 === 0;
+
+    // faixa de perigo na altura da mão
+    ctx.save();
+    ctx.globalAlpha = c.fase === "aviso" ? (piscar ? 0.32 : 0.16) : 0.12;
+    ctx.fillStyle = COR.rosa;
+    ctx.fillRect(0, hit.y, W, hit.h);
+    ctx.globalAlpha = c.fase === "aviso" ? 0.9 : 0.4;
+    ctx.strokeStyle = COR.petala;
+    ctx.lineWidth = 2;
+    ctx.setLineDash([14, 10]);
+    ctx.lineDashOffset = -performance.now() / 20;
+    ctx.strokeRect(-10, hit.y, W + 20, hit.h);
+    ctx.restore();
+
+    ctx.save();
+    if (c.fase === "aviso") {
+      // a mão aparece atrás do Rick, puxando pra trás antes de cutucar
+      const progresso = 1 - c.t / AVISO_CUTUCADA;
+      const recuo = Math.sin(progresso * Math.PI) * 18;
+      ctx.globalAlpha = Math.min(1, progresso * 3);
+      ctx.translate((Math.random() - 0.5) * 4 - recuo, (Math.random() - 0.5) * 4);
+      ctx.drawImage(maoImg, d.x - d.w * 0.4, d.y, d.w, d.h);
+    } else {
+      ctx.globalAlpha = 0.35;
+      ctx.strokeStyle = COR.papel;
+      ctx.lineWidth = 3;
+      ctx.lineCap = "round";
+      for (let i = 0; i < 4; i++) {
+        const yy = d.y + d.h * (0.2 + i * 0.2);
+        ctx.beginPath();
+        ctx.moveTo(d.x - 20 - i * 15, yy);
+        ctx.lineTo(d.x - 90 - i * 25, yy);
+        ctx.stroke();
+      }
+      ctx.globalAlpha = 1;
+      ctx.drawImage(maoImg, d.x, d.y, d.w, d.h);
+    }
+    ctx.restore();
+  }
+
+  function desenharAvisoCutucada() {
+    const c = cutucada;
+    if (!c || c.fase !== "aviso") return;
+    const progresso = 1 - c.t / AVISO_CUTUCADA;
+    const cx = W / 2 + 60;
+    const cy = Math.max(110, H * 0.24);
+    const escala = 1 + Math.sin(performance.now() / 80) * 0.04;
+    const titulo = c.baixa ? "CUTUCADA POR BAIXO ↓" : "CUTUCADA POR CIMA ↑";
+    const acao = !c.baixa ? "NÃO PULA!" : c.t > JANELA_PULO ? "PREPARA..." : "PULA!";
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(escala, escala);
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+
+    ctx.font = "900 46px 'Big Shoulders Display', Impact, sans-serif";
+    const largura = Math.max(ctx.measureText(acao).width, 240) + 60;
+    ctx.fillStyle = "rgba(29,5,9,0.85)";
+    redondo(-largura / 2, -52, largura, 104, 20);
+    ctx.fill();
+    ctx.strokeStyle = COR.rosa;
+    ctx.lineWidth = 3;
+    ctx.stroke();
+
+    ctx.fillStyle = COR.petala;
+    ctx.font = "800 15px Onest, system-ui, sans-serif";
+    ctx.fillText("⚠ " + titulo, 0, -28);
+
+    const agora = c.baixa && c.t <= JANELA_PULO;
+    ctx.fillStyle = agora ? COR.rosa : Math.floor(performance.now() / 150) % 2 ? COR.papel : COR.petala;
+    ctx.font = `900 ${agora ? 56 : 46}px 'Big Shoulders Display', Impact, sans-serif`;
+    ctx.fillText(acao, 0, 10);
+
+    // barra do tempo até a mão sair
+    ctx.fillStyle = "rgba(247,237,232,0.15)";
+    redondo(-largura / 2 + 20, 38, largura - 40, 6, 3);
+    ctx.fill();
+    ctx.fillStyle = COR.rosa;
+    redondo(-largura / 2 + 20, 38, (largura - 40) * (1 - progresso), 6, 3);
+    ctx.fill();
+    ctx.restore();
+  }
+
+  function desenharPopups() {
+    ctx.save();
+    ctx.textAlign = "center";
+    ctx.font = "900 26px 'Big Shoulders Display', Impact, sans-serif";
+    for (const p of popups) {
+      ctx.globalAlpha = Math.min(1, p.vida * 2);
+      ctx.lineWidth = 5;
+      ctx.strokeStyle = COR.vinhoFundo;
+      ctx.strokeText(p.texto, p.x, p.y);
+      ctx.fillStyle = COR.petala;
+      ctx.fillText(p.texto, p.x, p.y);
+    }
+    ctx.restore();
+  }
+
   function desenhar() {
     ctx.save();
     if (tremor > 0) ctx.translate((Math.random() - 0.5) * tremor, (Math.random() - 0.5) * tremor);
@@ -941,9 +1153,12 @@
     for (const o of obstaculos) (o.tipo === "espinho" ? desenharEspinho : desenharPresente)(o);
     if (estado !== "inicio") desenharJogador();
     desenharRick();
+    desenharCutucada();
     desenharParticulas();
+    desenharPopups();
+    desenharAvisoCutucada();
 
-    if (estado === "jogando" && tempo < 2.5) {
+    if (estado === "jogando" && tempo < 2.5 && !cutucada) {
       ctx.globalAlpha = Math.min(1, 2.5 - tempo);
       ctx.fillStyle = COR.papel;
       ctx.font = "900 44px 'Big Shoulders Display', Impact, sans-serif";
